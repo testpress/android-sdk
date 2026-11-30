@@ -87,7 +87,10 @@ data class DomainContent(
 
         internal fun formatRemainingUnderOneDay(diffMillis: Long): String? {
             if (diffMillis <= 0L || diffMillis >= TimeUnit.DAYS.toMillis(1)) return null
-            val totalMinutes = Math.round(diffMillis / TimeUnit.MINUTES.toMillis(1).toDouble())
+            val totalMinutes = minOf(
+                Math.round(diffMillis / TimeUnit.MINUTES.toMillis(1).toDouble()),
+                TimeUnit.DAYS.toMinutes(1) - 1L
+            )
             if (totalMinutes <= 0L) {
                 return "in less than a minute"
             }

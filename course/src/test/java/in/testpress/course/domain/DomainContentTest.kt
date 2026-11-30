@@ -39,6 +39,12 @@ class DomainContentTest {
     }
 
     @Test
+    fun formatRemainingUnderOneDay_clampsJustBelowOneDayBoundary() {
+        val justBelowOneDay = TimeUnit.DAYS.toMillis(1) - TimeUnit.SECONDS.toMillis(15)
+        assertEquals("in 23h 59m", DomainContent.formatRemainingUnderOneDay(justBelowOneDay))
+    }
+
+    @Test
     fun formatRemainingUnderOneDay_returnsNullForPastOrAtLeastOneDay() {
         assertNull(DomainContent.formatRemainingUnderOneDay(0L))
         assertNull(DomainContent.formatRemainingUnderOneDay(-TimeUnit.MINUTES.toMillis(5)))
