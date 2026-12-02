@@ -70,8 +70,6 @@ import androidx.core.content.ContextCompat;
 import org.jetbrains.annotations.NotNull;
 
 public class ProductDetailsActivity extends BaseToolBarActivity {
-    private static final String PENDING_INSTALLMENT_STATUS = "1";
-
     public static final String PRODUCT_SLUG = "productSlug";
     public static final String PRODUCT = "product";
     public static final String ORDER = "order";
@@ -396,7 +394,7 @@ public class ProductDetailsActivity extends BaseToolBarActivity {
             return null;
         }
         for (UserInstallmentPlan userPlan : userPlans) {
-            if (userPlan != null && !PENDING_INSTALLMENT_STATUS.equals(userPlan.getStatus())) {
+            if (userPlan != null && !UserInstallmentPlan.STATUS_PENDING.equals(userPlan.getStatus())) {
                 return userPlan;
             }
         }

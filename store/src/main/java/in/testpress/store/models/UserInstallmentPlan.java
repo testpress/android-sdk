@@ -5,6 +5,9 @@ import android.os.Parcelable;
 
 public class UserInstallmentPlan implements Parcelable {
 
+    // Backend apps.products.models.UserInstallmentPlan: "1" means PENDING.
+    public static final String STATUS_PENDING = "1";
+
     private Integer id;
     private String status;
     private Integer paidInstallmentCount;
