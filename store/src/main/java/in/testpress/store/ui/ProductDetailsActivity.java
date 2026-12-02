@@ -394,7 +394,7 @@ public class ProductDetailsActivity extends BaseToolBarActivity {
             return null;
         }
         for (UserInstallmentPlan userPlan : userPlans) {
-            if (userPlan != null && !UserInstallmentPlan.STATUS_PENDING.equals(userPlan.getStatus())) {
+            if (userPlan != null && UserInstallmentPlan.OUTSTANDING_STATUSES.contains(userPlan.getStatus())) {
                 return userPlan;
             }
         }
@@ -447,6 +447,7 @@ public class ProductDetailsActivity extends BaseToolBarActivity {
     }
 
     private void hideStandardPurchaseOptions() {
+        // Users with an outstanding installment should pay that installment before a new purchase.
         findViewById(R.id.buy_button).setVisibility(View.GONE);
         discountPrompt.setVisibility(View.GONE);
     }
