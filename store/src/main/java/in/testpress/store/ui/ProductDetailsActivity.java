@@ -70,6 +70,7 @@ import androidx.core.content.ContextCompat;
 import org.jetbrains.annotations.NotNull;
 
 public class ProductDetailsActivity extends BaseToolBarActivity {
+    private static final String PENDING_INSTALLMENT_STATUS = "1";
 
     public static final String PRODUCT_SLUG = "productSlug";
     public static final String PRODUCT = "product";
@@ -375,8 +376,9 @@ public class ProductDetailsActivity extends BaseToolBarActivity {
 
         cachedPlans = response.getInstallmentPlans();
 
-        if (hasActiveInstallmentPlan(response)) {
-            setupActiveInstallmentUi(response.getUserInstallmentPlans().get(0));
+        UserInstallmentPlan activePlan = getActiveInstallmentPlan(response);
+        if (activePlan != null) {
+            setupActiveInstallmentUi(activePlan);
         } else {
             setupNewInstallmentUi();
         }
@@ -388,13 +390,17 @@ public class ProductDetailsActivity extends BaseToolBarActivity {
         return response.getInstallmentPlans() == null || response.getInstallmentPlans().isEmpty();
     }
 
-    private boolean hasActiveInstallmentPlan(InstallmentPlansResponse response) {
+    private UserInstallmentPlan getActiveInstallmentPlan(InstallmentPlansResponse response) {
         List<UserInstallmentPlan> userPlans = response.getUserInstallmentPlans();
-        if (userPlans == null || userPlans.isEmpty()) {
-            return false;
+        if (userPlans == null) {
+            return null;
         }
-        UserInstallmentPlan userPlan = userPlans.get(0);
-        return userPlan != null;
+        for (UserInstallmentPlan userPlan : userPlans) {
+            if (userPlan != null && !PENDING_INSTALLMENT_STATUS.equals(userPlan.getStatus())) {
+                return userPlan;
+            }
+        }
+        return null;
     }
 
     private void setupActiveInstallmentUi(UserInstallmentPlan userPlan) {
@@ -433,8 +439,6 @@ public class ProductDetailsActivity extends BaseToolBarActivity {
         PurchaseState state = PurchaseState.fromValue(product.getPurchaseState());
         if (state == PurchaseState.ENROLLED) {
             setupAlreadyEnrolledUi();
-        } else if (state == PurchaseState.INSTALLMENT_DUE) {
-            hideStandardPurchaseOptions();
         }
     }
 
