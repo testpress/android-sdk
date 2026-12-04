@@ -162,4 +162,39 @@ public class ExoPlayerUtilTest {
                 is(false));
     }
 
+    @Test
+    public void testCanFallbackToL3_skipsDownloadedAndAlreadyAttempted() {
+        int[] fallbackCodes = new int[] {
+                PlaybackException.ERROR_CODE_DRM_SYSTEM_ERROR,
+                PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+                PlaybackException.ERROR_CODE_DECODING_FAILED
+        };
+
+        for (int errorCode : fallbackCodes) {
+            PlaybackException exception = new PlaybackException("Failure", null, errorCode);
+            assertThat("Downloaded content must not trigger L3 fallback for errorCode=" + errorCode,
+                    ExoPlayerUtil.canFallbackToL3(exception, false, true),
+                    is(false));
+            assertThat("Already attempted L3 fallback must not retry again for errorCode=" + errorCode,
+                    ExoPlayerUtil.canFallbackToL3(exception, true, false),
+                    is(false));
+            assertThat("Streaming content should trigger L3 fallback for errorCode=" + errorCode,
+                    ExoPlayerUtil.canFallbackToL3(exception, false, false),
+                    is(true));
+        }
+    }
+
+    @Test
+    public void testGetDrmErrorStringRes_splitsLicenseAcquisitionFromDrmSystemErrors() {
+        assertThat("6004 should map to license_request_failed",
+                ExoPlayerUtil.getDrmErrorStringRes(PlaybackException.ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED),
+                is(in.testpress.course.R.string.license_request_failed));
+        assertThat("6006 should map to exoplayer_drm_error",
+                ExoPlayerUtil.getDrmErrorStringRes(PlaybackException.ERROR_CODE_DRM_SYSTEM_ERROR),
+                is(in.testpress.course.R.string.exoplayer_drm_error));
+        assertThat("6005 should map to exoplayer_drm_error",
+                ExoPlayerUtil.getDrmErrorStringRes(PlaybackException.ERROR_CODE_DRM_DISALLOWED_OPERATION),
+                is(in.testpress.course.R.string.exoplayer_drm_error));
+    }
+
 }

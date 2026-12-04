@@ -968,7 +968,7 @@ public class ExoPlayerUtil implements VideoTimeRangeListener, DrmSessionManagerP
     }
 
     private void handleError(PlaybackException exception,String playbackId) {
-        if (isDrmL3FallbackError(exception) && !isL3FallbackAttempted) {
+        if (canFallbackToL3(exception)) {
             triggerL3Fallback(exception, playbackId);
             return;
         }
@@ -1179,8 +1179,9 @@ public class ExoPlayerUtil implements VideoTimeRangeListener, DrmSessionManagerP
             code2000AutoRetryCount = 0;
 
             if (isDRMException(cause) || isDrmErrorCode(exception.errorCode)) {
-                DownloadTask downloadTask = new DownloadTask(url, activity.getApplicationContext());
-                if (downloadTask.isDownloaded()) {
+                boolean isDownloaded = url != null
+                        && new DownloadTask(url, activity.getApplicationContext()).isDownloaded();
+                if (isDownloaded) {
                     if (drmLicenseRetries < 1) {
                         if (!InternetConnectivityChecker.isConnected(activity)) {
                             displayError(activity.getString(R.string.no_internet_to_sync_license), exception.errorCode, true);
@@ -1192,7 +1193,7 @@ public class ExoPlayerUtil implements VideoTimeRangeListener, DrmSessionManagerP
                         displayError(R.string.syncing_video);
                         return;
                     }
-                } else if (!isL3FallbackAttempted && isDrmL3FallbackError(exception)) {
+                } else if (canFallbackToL3(exception, isL3FallbackAttempted, false)) {
                     triggerL3Fallback(exception, playBackId);
                     return;
                 }
@@ -1291,12 +1292,37 @@ public class ExoPlayerUtil implements VideoTimeRangeListener, DrmSessionManagerP
         });
     }
 
+    private boolean canFallbackToL3(@Nullable PlaybackException exception) {
+        boolean isDownloaded = url != null
+                && new DownloadTask(url, activity.getApplicationContext()).isDownloaded();
+        return canFallbackToL3(exception, isL3FallbackAttempted, isDownloaded);
+    }
+
+    @VisibleForTesting
+    static boolean canFallbackToL3(
+            @Nullable PlaybackException exception,
+            boolean isL3FallbackAttempted,
+            boolean isDownloaded
+    ) {
+        return !isL3FallbackAttempted && !isDownloaded && isDrmL3FallbackError(exception);
+    }
+
     @NonNull
     private String formatDrmErrorMessage(@NonNull PlaybackException exception, @NonNull String playbackId) {
-        if (exception.errorCode == PlaybackException.ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED) {
-            return activity.getString(R.string.license_request_failed, exception.errorCode, playbackId);
+        int stringRes = getDrmErrorStringRes(exception.errorCode);
+        if (stringRes == R.string.license_request_failed) {
+            return activity.getString(stringRes, exception.errorCode, playbackId);
         }
-        return activity.getString(R.string.exoplayer_drm_error, exception.getErrorCodeName(), exception.errorCode, playbackId);
+        return activity.getString(stringRes, exception.getErrorCodeName(), exception.errorCode, playbackId);
+    }
+
+    @VisibleForTesting
+    @StringRes
+    static int getDrmErrorStringRes(int errorCode) {
+        if (errorCode == PlaybackException.ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED) {
+            return R.string.license_request_failed;
+        }
+        return R.string.exoplayer_drm_error;
     }
 
     @VisibleForTesting

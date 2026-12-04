@@ -16,17 +16,16 @@ import com.google.android.exoplayer2.offline.DownloadRequest
 import com.google.android.exoplayer2.source.dash.DashUtil
 import com.google.android.exoplayer2.upstream.DefaultHttpDataSource
 import io.sentry.Sentry
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.lang.ref.WeakReference
 
 
 object OfflineDRMLicenseHelper {
     @JvmStatic
     fun renewLicense(url: String, contentId: Long, context: Context, callback: DRMLicenseFetchCallback) {
         val appContext = context.applicationContext
-        val callbackRef = WeakReference(callback)
         CoroutineScope(Dispatchers.IO).launch {
             var offlineLicenseHelper: OfflineLicenseHelper? = null
             try {
@@ -42,10 +41,12 @@ object OfflineDRMLicenseHelper {
                 )
                 val keySetId = offlineLicenseHelper.downloadLicense(drmInitData)
                 replaceKeysInExistingDownloadedVideo(url, appContext, keySetId)
-                callbackRef.get()?.onLicenseFetchSuccess(keySetId)
+                callback.onLicenseFetchSuccess(keySetId)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Sentry.captureException(e)
-                callbackRef.get()?.onLicenseFetchFailure()
+                callback.onLicenseFetchFailure()
             } finally {
                 offlineLicenseHelper?.release()
             }
@@ -93,7 +94,6 @@ object OfflineDRMLicenseHelper {
 
     fun fetchLicense(context: Context, contentId: Long, downloadHelper: DownloadHelper, callback: DRMLicenseFetchCallback) {
         val appContext = context.applicationContext
-        val callbackRef = WeakReference(callback)
         val sessionManager = DefaultDrmSessionManager.Builder()
             .build(CustomHttpDrmMediaCallback(appContext, contentId, true))
         val offlineLicenseHelper = OfflineLicenseHelper(
@@ -105,10 +105,12 @@ object OfflineDRMLicenseHelper {
                 val drmFormat = VideoUtils.getAudioOrVideoInfoWithDrmInitData(downloadHelper)
                     ?: throw IllegalStateException("Missing DRM init data for download")
                 val keySetId = offlineLicenseHelper.downloadLicense(drmFormat)
-                callbackRef.get()?.onLicenseFetchSuccess(keySetId)
+                callback.onLicenseFetchSuccess(keySetId)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Sentry.captureException(e)
-                callbackRef.get()?.onLicenseFetchFailure()
+                callback.onLicenseFetchFailure()
             } finally {
                 offlineLicenseHelper.release()
             }
