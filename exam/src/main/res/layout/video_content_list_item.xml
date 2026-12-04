@@ -206,8 +206,9 @@
                 android:id="@+id/scheduled_info"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
                 android:lineSpacingExtra="4dp"
-                android:maxLines="1"
+                android:maxLines="2"
                 android:text="Extra Info"
                 android:textColor="@color/testpress_text_gray_medium"
                 android:textSize="12sp" />

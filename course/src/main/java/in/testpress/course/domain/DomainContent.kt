@@ -16,6 +16,7 @@ import com.google.android.exoplayer2.util.Util
 import `in`.testpress.database.entities.CourseContentType
 import `in`.testpress.exam.domain.DomainExamContent
 import `in`.testpress.exam.domain.asDomainContent
+import java.util.concurrent.TimeUnit
 
 data class DomainContent(
     val id: Long,
@@ -83,6 +84,24 @@ data class DomainContent(
     companion object {
         val comparator: Comparator<DomainContent> =
             compareBy({ it.position == null }, { it.position }, { it.order }, { it.id })
+
+        internal fun formatRemainingUnderOneDay(diffMillis: Long): String? {
+            if (diffMillis <= 0L || diffMillis >= TimeUnit.DAYS.toMillis(1)) return null
+            val totalMinutes = minOf(
+                Math.round(diffMillis / TimeUnit.MINUTES.toMillis(1).toDouble()),
+                TimeUnit.DAYS.toMinutes(1) - 1L
+            )
+            if (totalMinutes <= 0L) {
+                return "in less than a minute"
+            }
+            val hours = totalMinutes / 60L
+            val minutes = totalMinutes % 60L
+            return when {
+                hours == 0L -> "in ${minutes}m"
+                minutes == 0L -> "in ${hours}h"
+                else -> "in ${hours}h ${minutes}m"
+            }
+        }
     }
     val contentTypeEnum: ContentType
         get() = contentType?.asEnumOrDefault(ContentType.Unknown)!!
@@ -91,11 +110,14 @@ data class DomainContent(
 
     fun getFormattedStart(): String? {
         start?.let {
-            val dateInMillis: Long = FormatDate.getDate(
+            val parsedDate = FormatDate.getDate(
                 start,
                 "yyyy-MM-dd'T'HH:mm:ss", "UTC"
-            ).time
-            return DateUtils.getRelativeTimeSpanString(dateInMillis).toString()
+            ) ?: return null
+            val dateInMillis: Long = parsedDate.time
+            val diffMillis: Long = dateInMillis - System.currentTimeMillis()
+            return formatRemainingUnderOneDay(diffMillis)
+                ?: DateUtils.getRelativeTimeSpanString(dateInMillis).toString()
         }
         return null
     }
