@@ -1,5 +1,9 @@
 package in.testpress.course.util;
 
+import android.media.MediaCodec;
+
+import com.google.android.exoplayer2.PlaybackException;
+
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
@@ -99,6 +103,98 @@ public class ExoPlayerUtilTest {
         assertThat("videoWatchedPercentage needs to be valid",
                 content.getVideoWatchedPercentage(),
                 is(watchedPercentage));
+    }
+
+    @Test
+    public void testIsDrmL3FallbackError_returnsTrueForDrmSystemAndHalErrors() {
+        int[] fallbackErrorCodes = new int[] {
+                PlaybackException.ERROR_CODE_DRM_SYSTEM_ERROR,
+                PlaybackException.ERROR_CODE_DRM_DISALLOWED_OPERATION,
+                PlaybackException.ERROR_CODE_DRM_PROVISIONING_FAILED,
+                PlaybackException.ERROR_CODE_DRM_DEVICE_REVOKED,
+                PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+                PlaybackException.ERROR_CODE_DECODING_FAILED
+        };
+
+        for (int errorCode : fallbackErrorCodes) {
+            PlaybackException exception = new PlaybackException("DRM/Decoder failure", null, errorCode);
+            assertThat("Expected L3 fallback for errorCode=" + errorCode,
+                    ExoPlayerUtil.isDrmL3FallbackError(exception),
+                    is(true));
+        }
+    }
+
+    @Test
+    public void testIsDrmL3FallbackError_returnsTrueForCryptoExceptionCause() {
+        MediaCodec.CryptoException cryptoException = Mockito.mock(MediaCodec.CryptoException.class);
+        PlaybackException exception = new PlaybackException(
+                "Crypto failure",
+                new RuntimeException("Wrapped", cryptoException),
+                PlaybackException.ERROR_CODE_UNSPECIFIED
+        );
+
+        assertThat("Expected L3 fallback when MediaCodec.CryptoException is in cause chain",
+                ExoPlayerUtil.isDrmL3FallbackError(exception),
+                is(true));
+    }
+
+    @Test
+    public void testIsDrmL3FallbackError_returnsFalseForLicenseAcquisitionAndNonDrmErrors() {
+        PlaybackException licenseError = new PlaybackException(
+                "License failed",
+                null,
+                PlaybackException.ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED
+        );
+        PlaybackException networkError = new PlaybackException(
+                "No network",
+                null,
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
+        );
+
+        assertThat("6004 license acquisition failure should not trigger L3 fallback",
+                ExoPlayerUtil.isDrmL3FallbackError(licenseError),
+                is(false));
+        assertThat("Network failure should not trigger L3 fallback",
+                ExoPlayerUtil.isDrmL3FallbackError(networkError),
+                is(false));
+        assertThat("Null exception should not trigger L3 fallback",
+                ExoPlayerUtil.isDrmL3FallbackError(null),
+                is(false));
+    }
+
+    @Test
+    public void testCanFallbackToL3_skipsDownloadedAndAlreadyAttempted() {
+        int[] fallbackCodes = new int[] {
+                PlaybackException.ERROR_CODE_DRM_SYSTEM_ERROR,
+                PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+                PlaybackException.ERROR_CODE_DECODING_FAILED
+        };
+
+        for (int errorCode : fallbackCodes) {
+            PlaybackException exception = new PlaybackException("Failure", null, errorCode);
+            assertThat("Downloaded content must not trigger L3 fallback for errorCode=" + errorCode,
+                    ExoPlayerUtil.canFallbackToL3(exception, false, true),
+                    is(false));
+            assertThat("Already attempted L3 fallback must not retry again for errorCode=" + errorCode,
+                    ExoPlayerUtil.canFallbackToL3(exception, true, false),
+                    is(false));
+            assertThat("Streaming content should trigger L3 fallback for errorCode=" + errorCode,
+                    ExoPlayerUtil.canFallbackToL3(exception, false, false),
+                    is(true));
+        }
+    }
+
+    @Test
+    public void testGetDrmErrorStringRes_splitsLicenseAcquisitionFromDrmSystemErrors() {
+        assertThat("6004 should map to license_request_failed",
+                ExoPlayerUtil.getDrmErrorStringRes(PlaybackException.ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED),
+                is(in.testpress.course.R.string.license_request_failed));
+        assertThat("6006 should map to exoplayer_drm_error",
+                ExoPlayerUtil.getDrmErrorStringRes(PlaybackException.ERROR_CODE_DRM_SYSTEM_ERROR),
+                is(in.testpress.course.R.string.exoplayer_drm_error));
+        assertThat("6005 should map to exoplayer_drm_error",
+                ExoPlayerUtil.getDrmErrorStringRes(PlaybackException.ERROR_CODE_DRM_DISALLOWED_OPERATION),
+                is(in.testpress.course.R.string.exoplayer_drm_error));
     }
 
 }
