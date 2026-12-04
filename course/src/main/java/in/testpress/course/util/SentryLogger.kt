@@ -6,18 +6,23 @@ import io.sentry.Scope
 import io.sentry.Sentry
 import io.sentry.SentryLevel
 
+@JvmOverloads
 fun logPlaybackException(
     username: String,
     packageName: String,
     contentId: Long,
     errorMessage: String,
     playbackId: String,
-    exception: PlaybackException
+    exception: PlaybackException,
+    level: SentryLevel = SentryLevel.ERROR,
+    drmL3FallbackTriggered: Boolean = false
 ) {
     val extraInfo = mutableMapOf<String, Any?>(
         "Content Id" to contentId,
         "Playback Id" to playbackId,
         "Error Code" to exception.errorCode,
+        "Error Code Name" to exception.errorCodeName,
+        "DRM L3 Fallback Triggered" to drmL3FallbackTriggered,
         "Player Error Message" to errorMessage,
         "Exception Error Message" to exception.message,
         "Error Cause" to (exception.cause?.toString() ?: "Cause not found")
@@ -30,11 +35,15 @@ fun logPlaybackException(
     }
 
     Sentry.captureException(exception) { scope ->
-        scope.level = SentryLevel.ERROR
+        scope.level = level
         scope.setTag("playback_id", playbackId)
         scope.setTag("package_name", packageName)
         scope.setTag("user_name", username)
         scope.setTag("exoplayer_error_code", exception.errorCode.toString())
+        if (drmL3FallbackTriggered) {
+            scope.setTag("drm_l3_fallback", "true")
+            scope.setFingerprint(listOf("drm-l3-fallback", exception.errorCode.toString()))
+        }
         scope.setContexts("Player Error", extraInfo)
     }
 }

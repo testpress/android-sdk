@@ -13,6 +13,7 @@ import android.media.AudioManager;
 import android.media.MediaCodec;
 import android.os.Build;
 import android.os.Handler;
+import android.os.Looper;
 import android.text.Html;
 import android.text.method.LinkMovementMethod;
 import android.view.ScaleGestureDetector;
@@ -20,11 +21,14 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
 import androidx.annotation.DrawableRes;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
 import androidx.annotation.VisibleForTesting;
 import androidx.appcompat.app.AppCompatActivity;
@@ -101,6 +105,7 @@ import in.testpress.util.InternetConnectivityChecker;
 import io.sentry.Scope;
 import io.sentry.ScopeCallback;
 import io.sentry.Sentry;
+import io.sentry.SentryLevel;
 import kotlin.Pair;
 
 import static android.view.WindowManager.LayoutParams.FLAG_SECURE;
@@ -119,6 +124,8 @@ public class ExoPlayerUtil implements VideoTimeRangeListener, DrmSessionManagerP
     private DoubleTapPlayerView playerView;
     private LottieAnimationView progressBar;
     private TextView errorMessageTextView;
+    @Nullable
+    private ImageButton retryButton;
     @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
     public ExoPlayer player;
     private ImageView fullscreenIcon;
@@ -172,6 +179,7 @@ public class ExoPlayerUtil implements VideoTimeRangeListener, DrmSessionManagerP
     private TestpressSession session;
     private boolean firstSeekCalled = false;
     private final Handler seekHandler = new Handler();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private long lastApiCallTime = System.currentTimeMillis() / 1000;
     long throttleTimeRemaining = 0;
     private ProfileDetails profileDetails = null;
@@ -200,6 +208,7 @@ public class ExoPlayerUtil implements VideoTimeRangeListener, DrmSessionManagerP
         fullscreenIcon = exoPlayerMainFrame.findViewById(R.id.exo_fullscreen_icon);
         progressBar = exoPlayerMainFrame.findViewById(R.id.exo_player_progress);
         errorMessageTextView = exoPlayerMainFrame.findViewById(R.id.error_message);
+        retryButton = exoPlayerMainFrame.findViewById(R.id.retry_button);
         speedRateSpinner = exoPlayerMainFrame.findViewById(R.id.exo_speed_rate_spinner);
         String[] speedValues = activity.getResources().getStringArray(R.array.exo_speed_values);
         speedSpinnerAdapter =
@@ -622,12 +631,15 @@ public class ExoPlayerUtil implements VideoTimeRangeListener, DrmSessionManagerP
     }
 
     public void releasePlayer() {
+        mainHandler.removeCallbacksAndMessages(null);
         code2000AutoRetryCount = 0;
         if (audioManager != null) {
             audioManager.abandonAudioFocus(audioFocusChangeListener);
         }
         if (player != null) {
-            startPosition = getCurrentPosition();
+            if (player.getContentPosition() > 0) {
+                startPosition = getCurrentPosition();
+            }
             playWhenReady = player.getPlayWhenReady();
             try {
                 player.release();
@@ -886,21 +898,53 @@ public class ExoPlayerUtil implements VideoTimeRangeListener, DrmSessionManagerP
     }
 
     private void displayError(@StringRes int message) {
-        player.setPlayWhenReady(false);
-        player.getPlaybackState();
-        errorMessageTextView.setText(message);
-        errorMessageTextView.setVisibility(View.VISIBLE);
+        displayError(activity.getString(message), 0, false);
     }
 
-    private void displayError(String message,int errorCode) {
-        player.setPlayWhenReady(false);
-        player.getPlaybackState();
-        if (errorCode == 4001 || errorCode == 4003){
-            setHtmlText(errorMessageTextView, message);
-        } else {
-            errorMessageTextView.setText(message);
+    private void displayError(@NonNull String message, int errorCode) {
+        displayError(message, errorCode, true);
+    }
+
+    private void displayError(@NonNull String message, int errorCode, boolean allowRetry) {
+        if (player != null) {
+            player.setPlayWhenReady(false);
+            player.getPlaybackState();
         }
-        errorMessageTextView.setVisibility(View.VISIBLE);
+        if (errorMessageTextView != null) {
+            if (errorCode == 4001 || errorCode == 4003){
+                setHtmlText(errorMessageTextView, message);
+            } else {
+                errorMessageTextView.setText(message);
+            }
+            errorMessageTextView.setVisibility(View.VISIBLE);
+        }
+        updateRetryButtonVisibility(allowRetry);
+    }
+
+    private void updateRetryButtonVisibility(boolean visible) {
+        if (retryButton == null) {
+            return;
+        }
+        if (visible) {
+            retryButton.setOnClickListener(v -> retryPlayback());
+            retryButton.setVisibility(View.VISIBLE);
+        } else {
+            retryButton.setVisibility(View.GONE);
+        }
+    }
+
+    private void retryPlayback() {
+        updateRetryButtonVisibility(false);
+        if (errorMessageTextView != null) {
+            errorMessageTextView.setVisibility(View.GONE);
+        }
+        if (progressBar != null) {
+            progressBar.setVisibility(View.VISIBLE);
+        }
+        drmLicenseRetries = 0;
+        code2000AutoRetryCount = 0;
+        releasePlayer();
+        initializePlayer();
     }
 
     public void setHtmlText(TextView textView, String message) {
@@ -913,20 +957,19 @@ public class ExoPlayerUtil implements VideoTimeRangeListener, DrmSessionManagerP
     }
 
     private void hideError(@StringRes int message) {
-        if (errorMessageTextView.getText().equals(activity.getString(message))) {
+        if (errorMessageTextView != null && errorMessageTextView.getText().equals(activity.getString(message))) {
             errorMessageTextView.setVisibility(View.GONE);
-            player.setPlayWhenReady(true);
-            player.getPlaybackState();
+            updateRetryButtonVisibility(false);
+            if (player != null) {
+                player.setPlayWhenReady(true);
+                player.getPlaybackState();
+            }
         }
     }
 
     private void handleError(PlaybackException exception,String playbackId) {
-        if ((exception.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED || exception.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED) && !isL3FallbackAttempted) {
-            isL3FallbackAttempted = true;
-            String fallbackMsg = "<html><body><p>An error occurred while playing the video. Try restarting your device or playing another video. More help <a href='https://tpstreams.com/help/troubleshooting-steps-for-error-code-4001'>click here</a>.<br> Player code: "+exception.errorCode+". Player Id: "+playbackId+"</p></body></html>";
-            logPlaybackException(fallbackMsg, playbackId, exception);
-            releasePlayer();
-            initializePlayer();
+        if (isDrmL3FallbackError(exception) && !isL3FallbackAttempted) {
+            triggerL3Fallback(exception, playbackId);
             return;
         }
         String errorMessage = "";
@@ -950,7 +993,7 @@ public class ExoPlayerUtil implements VideoTimeRangeListener, DrmSessionManagerP
         } else if (6000 <= exception.errorCode && exception.errorCode <= 7000) { // DRM errors
             errorMessage = activity.getString(R.string.exoplayer_drm_error, exception.getErrorCodeName(), exception.errorCode, playbackId);
         }
-        displayError(errorMessage, exception.errorCode);
+        displayError(errorMessage, exception.errorCode, true);
         logPlaybackException(errorMessage, playbackId, exception);
     }
 
@@ -1024,7 +1067,8 @@ public class ExoPlayerUtil implements VideoTimeRangeListener, DrmSessionManagerP
                 }
             });
         }
-        return builder.build(new CustomHttpDrmMediaCallback(activity, content.getId()));
+        long contentId = (content != null) ? content.getId() : -1L;
+        return builder.build(new CustomHttpDrmMediaCallback(activity.getApplicationContext(), contentId));
     }
 
     public void registerPositionCallbacks(List<Integer> positions, Handler callbackHandler) {
@@ -1096,6 +1140,7 @@ public class ExoPlayerUtil implements VideoTimeRangeListener, DrmSessionManagerP
                 if (playbackState == Player.STATE_READY) {
                     code2000AutoRetryCount = 0;
                     errorMessageTextView.setVisibility(View.GONE);
+                    updateRetryButtonVisibility(false);
                 }
             }
             if (playbackState == Player.STATE_BUFFERING) {
@@ -1133,23 +1178,30 @@ public class ExoPlayerUtil implements VideoTimeRangeListener, DrmSessionManagerP
             }
             code2000AutoRetryCount = 0;
 
-            if (isDRMException(cause)) {
-                DownloadTask downloadTask = new DownloadTask(url, activity);
-                drmLicenseRetries += 1;
-                if (drmLicenseRetries < 2 && downloadTask.isDownloaded()) {
-                    if (!InternetConnectivityChecker.isConnected(activity)) {
-                        displayError(R.string.no_internet_to_sync_license);
+            if (isDRMException(cause) || isDrmErrorCode(exception.errorCode)) {
+                DownloadTask downloadTask = new DownloadTask(url, activity.getApplicationContext());
+                if (downloadTask.isDownloaded()) {
+                    if (drmLicenseRetries < 1) {
+                        if (!InternetConnectivityChecker.isConnected(activity)) {
+                            displayError(activity.getString(R.string.no_internet_to_sync_license), exception.errorCode, true);
+                            return;
+                        }
+                        drmLicenseRetries += 1;
+                        long contentId = (content != null) ? content.getId() : -1L;
+                        OfflineDRMLicenseHelper.renewLicense(url, contentId, activity.getApplicationContext(), this);
+                        displayError(R.string.syncing_video);
                         return;
                     }
-                    OfflineDRMLicenseHelper.renewLicense(url, content.getId(), activity, this);
-                    displayError(R.string.syncing_video);
-                } else {
-                    String licenseRequestFailedMessage = activity.getString(R.string.license_request_failed, exception.errorCode, playBackId);
-                    displayError(licenseRequestFailedMessage, exception.errorCode);
-                    logPlaybackException(licenseRequestFailedMessage, playBackId, exception);
+                } else if (!isL3FallbackAttempted && isDrmL3FallbackError(exception)) {
+                    triggerL3Fallback(exception, playBackId);
+                    return;
                 }
+
+                String errorMessage = formatDrmErrorMessage(exception, playBackId);
+                displayError(errorMessage, exception.errorCode, true);
+                logPlaybackException(errorMessage, playBackId, exception, SentryLevel.ERROR, isL3FallbackAttempted);
             } else {
-                handleError(exception,playBackId);
+                handleError(exception, playBackId);
             }
         }
 
@@ -1180,10 +1232,16 @@ public class ExoPlayerUtil implements VideoTimeRangeListener, DrmSessionManagerP
         @Override
         public void onLicenseFetchSuccess(@NotNull byte[] keySetId) {
             activity.runOnUiThread(() -> {
+                if (player == null || activity.isFinishing() || activity.isDestroyed()) {
+                    return;
+                }
                 float currentPosition = getCurrentPosition();
                 MediaItem mediaItem = getMediaItem(true);
                 player.setMediaItem(mediaItem);
-                errorMessageTextView.setVisibility(View.GONE);
+                if (errorMessageTextView != null) {
+                    errorMessageTextView.setVisibility(View.GONE);
+                }
+                updateRetryButtonVisibility(false);
                 preparePlayer();
                 player.setPlayWhenReady(true);
                 player.seekTo((long) (currentPosition * 1000));
@@ -1192,7 +1250,12 @@ public class ExoPlayerUtil implements VideoTimeRangeListener, DrmSessionManagerP
 
         @Override
         public void onLicenseFetchFailure() {
-            displayError(R.string.license_error);
+            activity.runOnUiThread(() -> {
+                if (activity.isFinishing() || activity.isDestroyed()) {
+                    return;
+                }
+                displayError(activity.getString(R.string.license_error), 0, true);
+            });
         }
 
         private boolean isLivestreamNotStartedError(PlaybackException exception){
@@ -1214,6 +1277,63 @@ public class ExoPlayerUtil implements VideoTimeRangeListener, DrmSessionManagerP
         }
     }
     
+    private void triggerL3Fallback(@NonNull PlaybackException exception, @NonNull String playbackId) {
+        isL3FallbackAttempted = true;
+        String fallbackMsg = "Falling back to Widevine L3 after " + exception.getErrorCodeName()
+                + " (Code: " + exception.errorCode + ", ID: " + playbackId + ")";
+        logPlaybackException(fallbackMsg, playbackId, exception, SentryLevel.WARNING, true);
+        mainHandler.post(() -> {
+            if (activity.isFinishing() || activity.isDestroyed()) {
+                return;
+            }
+            releasePlayer();
+            initializePlayer();
+        });
+    }
+
+    @NonNull
+    private String formatDrmErrorMessage(@NonNull PlaybackException exception, @NonNull String playbackId) {
+        if (exception.errorCode == PlaybackException.ERROR_CODE_DRM_LICENSE_ACQUISITION_FAILED) {
+            return activity.getString(R.string.license_request_failed, exception.errorCode, playbackId);
+        }
+        return activity.getString(R.string.exoplayer_drm_error, exception.getErrorCodeName(), exception.errorCode, playbackId);
+    }
+
+    @VisibleForTesting
+    static boolean isDrmL3FallbackError(@Nullable PlaybackException exception) {
+        if (exception == null) {
+            return false;
+        }
+        switch (exception.errorCode) {
+            case PlaybackException.ERROR_CODE_DRM_PROVISIONING_FAILED:
+            case PlaybackException.ERROR_CODE_DRM_DISALLOWED_OPERATION:
+            case PlaybackException.ERROR_CODE_DRM_SYSTEM_ERROR:
+            case PlaybackException.ERROR_CODE_DRM_DEVICE_REVOKED:
+            case PlaybackException.ERROR_CODE_DECODER_INIT_FAILED:
+            case PlaybackException.ERROR_CODE_DECODING_FAILED:
+                return true;
+            default:
+                return hasCryptoExceptionCause(exception);
+        }
+    }
+
+    private static boolean isDrmErrorCode(int errorCode) {
+        return errorCode >= 6000 && errorCode < 7000;
+    }
+
+    private static boolean hasCryptoExceptionCause(@Nullable Throwable throwable) {
+        Throwable current = throwable;
+        int depth = 0;
+        while (current != null && depth < 10) {
+            if (current instanceof MediaCodec.CryptoException) {
+                return true;
+            }
+            current = current.getCause();
+            depth++;
+        }
+        return false;
+    }
+
     private boolean isDRMException(Throwable cause) {
         return cause instanceof DrmSession.DrmSessionException || cause instanceof MediaCodec.CryptoException || cause instanceof MediaDrmCallbackException;
     }
@@ -1229,6 +1349,16 @@ public class ExoPlayerUtil implements VideoTimeRangeListener, DrmSessionManagerP
     }
 
     private void logPlaybackException(String errorMessage, String playbackId, PlaybackException exception) {
+        logPlaybackException(errorMessage, playbackId, exception, SentryLevel.ERROR, isL3FallbackAttempted);
+    }
+
+    private void logPlaybackException(
+            @NonNull String errorMessage,
+            @NonNull String playbackId,
+            @NonNull PlaybackException exception,
+            @NonNull SentryLevel level,
+            boolean l3FallbackTriggered
+    ) {
         String username = (profileDetails != null) ? profileDetails.getUsernameOrEmail() : "null";
         String packageName = (activity != null) ? activity.getPackageName() : "Package name not available";
         long contentId = (content != null) ? content.getId() : -1;
@@ -1238,7 +1368,9 @@ public class ExoPlayerUtil implements VideoTimeRangeListener, DrmSessionManagerP
                 contentId,
                 errorMessage,
                 playbackId,
-                exception
+                exception,
+                level,
+                l3FallbackTriggered
         );
     }
 }
