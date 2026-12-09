@@ -162,6 +162,7 @@ class NativeVideoWidgetFragment : BaseVideoWidgetFragment(),
 
         retryButton.setOnClickListener {
             transcodingPollHandler.removeCallbacks(transcodingPollRunnable)
+            transcodingRefreshFailureRetries = 0
             automaticTranscodingRefreshAttempted = true
             if (refreshContent()) hideVideoTranscodingScreen()
         }
@@ -190,9 +191,6 @@ class NativeVideoWidgetFragment : BaseVideoWidgetFragment(),
         ) {
             transcodingPollHandler.postDelayed(transcodingPollRunnable, delayMillis)
         }
-    }
-
-    companion object {
     }
 
     private fun showVideoTranscodingScreen() {
