@@ -913,10 +913,12 @@ public class ExoPlayerUtil implements VideoTimeRangeListener, DrmSessionManagerP
     }
 
     private void hideError(@StringRes int message) {
-        if (errorMessageTextView.getText().equals(activity.getString(message))) {
+        if (errorMessageTextView != null && errorMessageTextView.getText().equals(activity.getString(message))) {
             errorMessageTextView.setVisibility(View.GONE);
-            player.setPlayWhenReady(true);
-            player.getPlaybackState();
+            if (player != null) {
+                player.setPlayWhenReady(true);
+                player.getPlaybackState();
+            }
         }
     }
 
@@ -1180,10 +1182,15 @@ public class ExoPlayerUtil implements VideoTimeRangeListener, DrmSessionManagerP
         @Override
         public void onLicenseFetchSuccess(@NotNull byte[] keySetId) {
             activity.runOnUiThread(() -> {
+                if (player == null || activity.isFinishing() || activity.isDestroyed()) {
+                    return;
+                }
                 float currentPosition = getCurrentPosition();
                 MediaItem mediaItem = getMediaItem(true);
                 player.setMediaItem(mediaItem);
-                errorMessageTextView.setVisibility(View.GONE);
+                if (errorMessageTextView != null) {
+                    errorMessageTextView.setVisibility(View.GONE);
+                }
                 preparePlayer();
                 player.setPlayWhenReady(true);
                 player.seekTo((long) (currentPosition * 1000));
@@ -1192,7 +1199,12 @@ public class ExoPlayerUtil implements VideoTimeRangeListener, DrmSessionManagerP
 
         @Override
         public void onLicenseFetchFailure() {
-            displayError(R.string.license_error);
+            activity.runOnUiThread(() -> {
+                if (player == null || activity.isFinishing() || activity.isDestroyed()) {
+                    return;
+                }
+                displayError(R.string.license_error);
+            });
         }
 
         private boolean isLivestreamNotStartedError(PlaybackException exception){
