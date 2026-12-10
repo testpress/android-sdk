@@ -71,6 +71,8 @@ import com.google.android.exoplayer2.upstream.DefaultLoadErrorHandlingPolicy;
 import com.google.android.exoplayer2.upstream.HttpDataSource;
 import com.google.android.exoplayer2.upstream.LoadErrorHandlingPolicy.LoadErrorInfo;
 import com.google.android.exoplayer2.source.hls.playlist.HlsPlaylistTracker.PlaylistStuckException;
+import com.google.gson.JsonParseException;
+import com.google.gson.stream.MalformedJsonException;
 
 import java.io.EOFException;
 import java.io.IOException;
@@ -1249,13 +1251,10 @@ public class ExoPlayerUtil implements VideoTimeRangeListener, DrmSessionManagerP
         boolean hasNetworkCause = false;
         int depth = 0;
         while (current != null && depth < 10) {
-            String message = current.getMessage();
-            String causeType = current.getClass().getSimpleName();
             if (current instanceof DrmLicenseRequestException
                     || current instanceof HttpDataSource.InvalidResponseCodeException
-                    || "MalformedJsonException".equals(causeType)
-                    || "JsonSyntaxException".equals(causeType)
-                    || "No license URL".equals(message)) {
+                    || current instanceof MalformedJsonException
+                    || current instanceof JsonParseException) {
                 return R.string.drm_failure_license_request;
             }
             if (current instanceof UnknownHostException
