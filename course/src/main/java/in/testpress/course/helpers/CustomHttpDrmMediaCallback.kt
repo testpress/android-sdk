@@ -6,8 +6,10 @@ import android.content.Context
 import com.google.android.exoplayer2.drm.ExoMediaDrm
 import com.google.android.exoplayer2.drm.HttpMediaDrmCallback
 import com.google.android.exoplayer2.drm.MediaDrmCallback
+import java.io.IOException
 import java.util.*
 
+internal class DrmLicenseRequestException(message: String) : IOException(message)
 
 internal class CustomHttpDrmMediaCallback @JvmOverloads constructor(
     val context: Context, 
@@ -22,14 +24,14 @@ internal class CustomHttpDrmMediaCallback @JvmOverloads constructor(
     )
     val courseNetwork = CourseNetwork(context)
 
+    @Throws(IOException::class)
     private fun fetchDrmLicenseURL(): String {
         val response = courseNetwork.getDRMLicenseURL(contentId, isDownload).execute()
-        return if (response.isSuccessful) {
-            val drmLicense = response.body()!!
-            drmLicense.licenseUrl ?: ""
-        } else {
-            ""
+        if (!response.isSuccessful) {
+            throw DrmLicenseRequestException("License service returned an unsuccessful response")
         }
+        return response.body()?.licenseUrl?.takeIf { it.isNotBlank() }
+            ?: throw DrmLicenseRequestException("License service returned no license URL")
     }
 
     override fun executeKeyRequest(uuid: UUID, request: ExoMediaDrm.KeyRequest): ByteArray {

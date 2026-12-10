@@ -25,6 +25,7 @@ import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
 import androidx.annotation.DrawableRes;
+import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
 import androidx.annotation.VisibleForTesting;
 import androidx.appcompat.app.AppCompatActivity;
@@ -67,10 +68,16 @@ import com.google.android.exoplayer2.trackselection.MappingTrackSelector;
 import com.google.android.exoplayer2.util.Log;
 import com.google.android.exoplayer2.util.Util;
 import com.google.android.exoplayer2.upstream.DefaultLoadErrorHandlingPolicy;
+import com.google.android.exoplayer2.upstream.HttpDataSource;
 import com.google.android.exoplayer2.upstream.LoadErrorHandlingPolicy.LoadErrorInfo;
 import com.google.android.exoplayer2.source.hls.playlist.HlsPlaylistTracker.PlaylistStuckException;
 
 import java.io.EOFException;
+import java.io.IOException;
+import java.net.ConnectException;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
 import javax.crypto.BadPaddingException;
 
 import java.util.ArrayList;
@@ -87,6 +94,7 @@ import in.testpress.course.R;
 import in.testpress.course.api.TestpressCourseApiClient;
 import in.testpress.course.fragments.LiveStreamCallbackListener;
 import in.testpress.course.helpers.CustomHttpDrmMediaCallback;
+import in.testpress.course.helpers.DrmLicenseRequestException;
 import in.testpress.course.helpers.DownloadTask;
 import in.testpress.course.helpers.VideoDownload;
 import in.testpress.course.repository.VideoWatchDataRepository;
@@ -1146,7 +1154,12 @@ public class ExoPlayerUtil implements VideoTimeRangeListener, DrmSessionManagerP
                     OfflineDRMLicenseHelper.renewLicense(url, content.getId(), activity, this);
                     displayError(R.string.syncing_video);
                 } else {
-                    String licenseRequestFailedMessage = activity.getString(R.string.license_request_failed, exception.errorCode, playBackId);
+                    String licenseRequestFailedMessage = activity.getString(
+                            R.string.license_request_failed,
+                            exception.errorCode,
+                            playBackId,
+                            activity.getString(getDrmFailureCategoryRes(cause))
+                    );
                     displayError(licenseRequestFailedMessage, exception.errorCode);
                     logPlaybackException(licenseRequestFailedMessage, playBackId, exception);
                 }
@@ -1228,6 +1241,34 @@ public class ExoPlayerUtil implements VideoTimeRangeListener, DrmSessionManagerP
     
     private boolean isDRMException(Throwable cause) {
         return cause instanceof DrmSession.DrmSessionException || cause instanceof MediaCodec.CryptoException || cause instanceof MediaDrmCallbackException;
+    }
+
+    @VisibleForTesting
+    static int getDrmFailureCategoryRes(@Nullable Throwable cause) {
+        Throwable current = cause;
+        boolean hasNetworkCause = false;
+        int depth = 0;
+        while (current != null && depth < 10) {
+            String message = current.getMessage();
+            String causeType = current.getClass().getSimpleName();
+            if (current instanceof DrmLicenseRequestException
+                    || current instanceof HttpDataSource.InvalidResponseCodeException
+                    || "MalformedJsonException".equals(causeType)
+                    || "JsonSyntaxException".equals(causeType)
+                    || "No license URL".equals(message)) {
+                return R.string.drm_failure_license_request;
+            }
+            if (current instanceof UnknownHostException
+                    || current instanceof ConnectException
+                    || current instanceof SocketTimeoutException
+                    || current instanceof SocketException
+                    || (current instanceof IOException && !(current instanceof MediaDrmCallbackException))) {
+                hasNetworkCause = true;
+            }
+            current = current.getCause();
+            depth++;
+        }
+        return hasNetworkCause ? R.string.drm_failure_network : R.string.drm_failure_device;
     }
 
     public static int getRendererIndex(int trackType, MappingTrackSelector.MappedTrackInfo mappedTrackInfo) {

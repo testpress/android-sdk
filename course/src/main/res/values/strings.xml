@@ -71,7 +71,10 @@
     <string name="syncing_video">Please wait... We are syncing video</string>
     <string name="no_internet_to_sync_license">Please turn on internet to fetch video license</string>
     <string name="license_error">Error in fetching video license. Please try again</string>
-    <string name="license_request_failed">Couldn\'t fetch decryption key. Please try again.\n\n(Code: %1$d, ID: %2$s)</string>
+    <string name="license_request_failed">Couldn\'t fetch decryption key. Please try again.\n\n(Code: %1$d, ID: %2$s)\n\nCategory: %3$s</string>
+    <string name="drm_failure_network">Network issue</string>
+    <string name="drm_failure_license_request">License service/request failure</string>
+    <string name="drm_failure_device">DRM issue</string>
 
     <string name="testpress_open_bookmark_file">View</string>
 
