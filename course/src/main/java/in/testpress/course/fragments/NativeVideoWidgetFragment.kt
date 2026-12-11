@@ -40,7 +40,7 @@ class NativeVideoWidgetFragment : BaseVideoWidgetFragment(),
     private var exoPlayerUtil: ExoPlayerUtil? = null
     private var contentReloadObserver: Observer<Resource<DomainContent>>? = null
     private var contentLiveData: LiveData<Resource<DomainContent>>? = null
-    private val transcodingPollHandler = Handler(android.os.Looper.getMainLooper())
+    private val transcodingRefreshHandler = Handler(android.os.Looper.getMainLooper())
     private var automaticTranscodingRefreshAttempted = false
     private var transcodingRefreshFailureRetries = 0
     private var isContentRefreshInFlight = false
@@ -67,7 +67,7 @@ class NativeVideoWidgetFragment : BaseVideoWidgetFragment(),
         TRANSCRIPT
     }
 
-    private val transcodingPollRunnable = Runnable {
+    private val transcodingRefreshRunnable = Runnable {
         if (isAdded && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
             isTranscoding && !isContentRefreshInFlight &&
             !automaticTranscodingRefreshAttempted
@@ -78,7 +78,7 @@ class NativeVideoWidgetFragment : BaseVideoWidgetFragment(),
     }
 
     override fun onDestroyView() {
-        transcodingPollHandler.removeCallbacksAndMessages(null)
+        transcodingRefreshHandler.removeCallbacksAndMessages(null)
         contentLiveData?.removeObservers(viewLifecycleOwner)
         contentLiveData = null
         contentReloadObserver = null
@@ -128,16 +128,16 @@ class NativeVideoWidgetFragment : BaseVideoWidgetFragment(),
                     it.data?.let { domainContent ->
                         if (domainContent.video?.isTranscodingStatusComplete() == true) {
                             isTranscoding = false
-                            transcodingPollHandler.removeCallbacks(transcodingPollRunnable)
-                            hideVideoTranscodingScreen()
+                            transcodingRefreshHandler.removeCallbacks(transcodingRefreshRunnable)
                             if (!isPlayerInitializationStarted) {
                                 isPlayerInitializationStarted = true
-                                createAttemptAndInitializeExoplayer(it.data!!)
+                                hideVideoTranscodingScreen()
+                                createAttemptAndInitializeExoplayer(domainContent)
                             }
                         } else {
                             isTranscoding = true
                             showVideoTranscodingScreen()
-                            scheduleTranscodingPoll()
+                            scheduleTranscodingRefresh()
                         }
                     }
                 }
@@ -148,7 +148,7 @@ class NativeVideoWidgetFragment : BaseVideoWidgetFragment(),
                         if (transcodingRefreshFailureRetries < MAX_TRANSCODING_REFRESH_FAILURE_RETRIES) {
                             transcodingRefreshFailureRetries++
                             automaticTranscodingRefreshAttempted = false
-                            scheduleTranscodingPoll(TRANSCODING_REFRESH_ERROR_BACKOFF_MS)
+                            scheduleTranscodingRefresh(TRANSCODING_REFRESH_ERROR_BACKOFF_MS)
                         }
                     }
                 }
@@ -161,7 +161,7 @@ class NativeVideoWidgetFragment : BaseVideoWidgetFragment(),
         val retryButton = exoPlayerMainFrame.findViewById<ImageButton>(R.id.retry_button)
 
         retryButton.setOnClickListener {
-            transcodingPollHandler.removeCallbacks(transcodingPollRunnable)
+            transcodingRefreshHandler.removeCallbacks(transcodingRefreshRunnable)
             transcodingRefreshFailureRetries = 0
             automaticTranscodingRefreshAttempted = true
             if (refreshContent()) hideVideoTranscodingScreen()
@@ -177,19 +177,19 @@ class NativeVideoWidgetFragment : BaseVideoWidgetFragment(),
     private fun refreshContent(): Boolean {
         if (isContentRefreshInFlight || isPlayerInitializationStarted || !isAdded) return false
         isContentRefreshInFlight = true
-        transcodingPollHandler.removeCallbacks(transcodingPollRunnable)
+        transcodingRefreshHandler.removeCallbacks(transcodingRefreshRunnable)
         val contentId = requireArguments().getLong(CONTENT_ID)
         observeContent(viewModel.getContent(contentId, true))
         return true
     }
 
-    private fun scheduleTranscodingPoll(delayMillis: Long = 0L) {
-        transcodingPollHandler.removeCallbacks(transcodingPollRunnable)
+    private fun scheduleTranscodingRefresh(delayMillis: Long = 0L) {
+        transcodingRefreshHandler.removeCallbacks(transcodingRefreshRunnable)
         if (isAdded && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) &&
             isTranscoding && !isContentRefreshInFlight &&
             !automaticTranscodingRefreshAttempted
         ) {
-            transcodingPollHandler.postDelayed(transcodingPollRunnable, delayMillis)
+            transcodingRefreshHandler.postDelayed(transcodingRefreshRunnable, delayMillis)
         }
     }
 
@@ -467,12 +467,12 @@ class NativeVideoWidgetFragment : BaseVideoWidgetFragment(),
 
     override fun onStart() {
         super.onStart()
-        scheduleTranscodingPoll()
+        scheduleTranscodingRefresh()
         exoPlayerUtil?.onStart()
     }
 
     override fun onStop() {
-        transcodingPollHandler.removeCallbacks(transcodingPollRunnable)
+        transcodingRefreshHandler.removeCallbacks(transcodingRefreshRunnable)
         super.onStop()
         exoPlayerUtil?.onStop()
     }
