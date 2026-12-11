@@ -3,7 +3,21 @@ package in.testpress.store.models;
 import android.os.Parcel;
 import android.os.Parcelable;
 
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+
 public class UserInstallmentPlan implements Parcelable {
+
+    // Status values from backend apps.products.models.UserInstallmentPlan.
+    public static final String STATUS_PENDING = "1";
+    public static final String STATUS_PAID = "2";
+    public static final String STATUS_OVERDUE = "3";
+    public static final String STATUS_PARTIALLY_PAID = "4";
+    public static final String STATUS_WAIVE_OFF = "5";
+    public static final Set<String> OUTSTANDING_STATUSES = Collections.unmodifiableSet(
+            new HashSet<>(Arrays.asList(STATUS_OVERDUE, STATUS_PARTIALLY_PAID)));
 
     private Integer id;
     private String status;
