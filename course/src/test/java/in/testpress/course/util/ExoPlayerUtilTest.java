@@ -6,8 +6,13 @@ import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.MockitoJUnitRunner;
 
+import com.google.android.exoplayer2.upstream.HttpDataSource;
+
+import java.io.IOException;
+import java.net.UnknownHostException;
 import java.util.Map;
 
+import in.testpress.course.helpers.DrmLicenseRequestException;
 import in.testpress.models.greendao.Content;
 import in.testpress.models.greendao.Video;
 import in.testpress.models.greendao.VideoAttempt;
@@ -99,6 +104,42 @@ public class ExoPlayerUtilTest {
         assertThat("videoWatchedPercentage needs to be valid",
                 content.getVideoWatchedPercentage(),
                 is(watchedPercentage));
+    }
+
+    @Test
+    public void testGetDrmFailureCategoryRes_returnsLicenseRequestCategory() {
+        int category = ExoPlayerUtil.getDrmFailureCategoryRes(
+                new DrmLicenseRequestException("License service returned no license URL")
+        );
+
+        assertThat(category, is(in.testpress.course.R.string.drm_failure_license_request));
+    }
+
+    @Test
+    public void testGetDrmFailureCategoryRes_returnsLicenseRequestCategoryForHttpError() {
+        int category = ExoPlayerUtil.getDrmFailureCategoryRes(
+                Mockito.mock(HttpDataSource.InvalidResponseCodeException.class)
+        );
+
+        assertThat(category, is(in.testpress.course.R.string.drm_failure_license_request));
+    }
+
+    @Test
+    public void testGetDrmFailureCategoryRes_returnsNetworkCategory() {
+        int category = ExoPlayerUtil.getDrmFailureCategoryRes(
+                new IOException("DRM request failed", new UnknownHostException("private host"))
+        );
+
+        assertThat(category, is(in.testpress.course.R.string.drm_failure_network));
+    }
+
+    @Test
+    public void testGetDrmFailureCategoryRes_returnsDrmCategoryForUnclassifiedFailure() {
+        int category = ExoPlayerUtil.getDrmFailureCategoryRes(
+                new IllegalStateException("MediaDrm failure")
+        );
+
+        assertThat(category, is(in.testpress.course.R.string.drm_failure_device));
     }
 
 }
