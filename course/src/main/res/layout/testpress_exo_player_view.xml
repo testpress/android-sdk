@@ -28,15 +28,6 @@
             android:visibility="gone"
             app:yt_playerView="@+id/exo_player_view" />
 
-        <in.testpress.course.festive.FestiveOverlayView
-            android:id="@+id/festive_overlay"
-            android:layout_width="0dp"
-            android:layout_height="0dp"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintTop_toTopOf="parent"
-            app:layout_constraintBottom_toBottomOf="parent" />
-
         <com.airbnb.lottie.LottieAnimationView android:id="@+id/exo_player_progress"
             android:layout_width="50dp"
             android:layout_height="50dp"
