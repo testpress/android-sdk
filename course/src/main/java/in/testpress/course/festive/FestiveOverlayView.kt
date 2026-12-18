@@ -14,6 +14,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import `in`.testpress.core.TestpressSdk
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
@@ -27,7 +28,8 @@ import com.google.android.exoplayer2.ui.PlayerView
  * institute's site that renders the same templates, styles and script as the website,
  * so the design is maintained only in testpress_python. The page's WebView is created
  * only while a campaign is running, and the view never takes touches, so player
- * gestures keep working underneath it.
+ * gestures keep working underneath it. Only pages on the institute's own site are
+ * loaded, and the page is not allowed to navigate anywhere else.
  */
 class FestiveOverlayView @JvmOverloads constructor(
     context: Context,
@@ -41,6 +43,11 @@ class FestiveOverlayView @JvmOverloads constructor(
     private var playerParent: ViewGroup? = null
     private var playerIndex = 0
     private var playerLayoutParams: ViewGroup.LayoutParams? = null
+    private var followedControls: PlayerControlView? = null
+    private val controlsVisibilityListener = PlayerControlView.VisibilityListener {
+        followedControls?.let { controls -> controls.post { setBottomInset(heightOfVisible(controls)) } }
+    }
+    private var onOverlayUrlLoaded: ((String?) -> Unit)? = null
 
     init {
         visibility = View.GONE
@@ -53,12 +60,14 @@ class FestiveOverlayView @JvmOverloads constructor(
         if (isStarted) return
         isStarted = true
         lifecycleOwner.lifecycle.addObserver(this)
-        FestiveCampaignRepository.loadVideoPlayerOverlayUrl(context) { overlayUrl ->
-            val isAlive = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.CREATED)
-            if (overlayUrl != null && isAlive) {
+        val onLoaded: (String?) -> Unit = { overlayUrl ->
+            onOverlayUrlLoaded = null
+            if (overlayUrl != null && isOnInstituteSite(overlayUrl)) {
                 load(withPlayer(overlayUrl, player))
             }
         }
+        onOverlayUrlLoaded = onLoaded
+        FestiveCampaignRepository.loadVideoPlayerOverlayUrl(context, onLoaded)
     }
 
     /** Keeps the animation above the native player's controls while they are showing. */
@@ -66,7 +75,10 @@ class FestiveOverlayView @JvmOverloads constructor(
         val controls = playerView.findViewById<PlayerControlView>(
             com.google.android.exoplayer2.ui.R.id.exo_controller
         ) ?: return
-        controls.addVisibilityListener { controls.post { setBottomInset(heightOfVisible(controls)) } }
+        if (followedControls === controls) return
+        followedControls?.removeVisibilityListener(controlsVisibilityListener)
+        followedControls = controls
+        controls.addVisibilityListener(controlsVisibilityListener)
         controls.post { setBottomInset(heightOfVisible(controls)) }
     }
 
@@ -102,6 +114,15 @@ class FestiveOverlayView @JvmOverloads constructor(
         }
     }
 
+    private fun isOnInstituteSite(url: String): Boolean {
+        val baseUrl = TestpressSdk.getTestpressSession(context)?.instituteSettings?.baseUrl ?: return false
+        val site = Uri.parse(baseUrl)
+        val page = Uri.parse(url)
+        return page.scheme != null && page.host != null &&
+            page.scheme.equals(site.scheme, ignoreCase = true) &&
+            page.host.equals(site.host, ignoreCase = true)
+    }
+
     private fun withPlayer(overlayUrl: String, player: FestivePlayer): String {
         return Uri.parse(overlayUrl).buildUpon()
             .appendQueryParameter("player", player.queryValue)
@@ -117,6 +138,8 @@ class FestiveOverlayView @JvmOverloads constructor(
             isHorizontalScrollBarEnabled = false
             isFocusable = false
             settings.javaScriptEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
             webViewClient = OverlayWebViewClient()
         }
         addView(overlayWebView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -155,6 +178,10 @@ class FestiveOverlayView @JvmOverloads constructor(
 
     private fun release(lifecycleOwner: LifecycleOwner) {
         lifecycleOwner.lifecycle.removeObserver(this)
+        onOverlayUrlLoaded?.let { FestiveCampaignRepository.cancel(it) }
+        onOverlayUrlLoaded = null
+        followedControls?.removeVisibilityListener(controlsVisibilityListener)
+        followedControls = null
         if (playerParent != null) {
             (parent as? ViewGroup)?.removeView(this)
             playerParent = null
@@ -169,6 +196,15 @@ class FestiveOverlayView @JvmOverloads constructor(
 
     private inner class OverlayWebViewClient : WebViewClient() {
         private var hasFailed = false
+
+        // The overlay is a single page; block links, redirects and script navigation.
+        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+            if (request?.isForMainFrame == true) {
+                hasFailed = true
+                onPageFailed()
+            }
+            return true
+        }
 
         override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
             if (request?.isForMainFrame == true) hasFailed = true

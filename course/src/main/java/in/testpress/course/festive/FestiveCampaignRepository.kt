@@ -21,6 +21,7 @@ object FestiveCampaignRepository {
     private var cachedAt: Long? = null
     private val pendingCallbacks = mutableListOf<(String?) -> Unit>()
 
+    /** Callbacks run on the main thread, where Retrofit delivers responses; call [cancel] when the caller goes away. */
     fun loadVideoPlayerOverlayUrl(context: Context, onLoaded: (String?) -> Unit) {
         if (isCacheFresh()) {
             onLoaded(cachedOverlayUrl)
@@ -34,6 +35,10 @@ object FestiveCampaignRepository {
         if (pendingCallbacks.size == 1) {
             fetch(context.applicationContext)
         }
+    }
+
+    fun cancel(onLoaded: (String?) -> Unit) {
+        pendingCallbacks.remove(onLoaded)
     }
 
     private fun fetch(context: Context) {
