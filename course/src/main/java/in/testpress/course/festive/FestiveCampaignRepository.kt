@@ -11,7 +11,7 @@ import android.os.SystemClock
 /**
  * Asks the server whether a festive campaign is running for this institute's app.
  *
- * The campaign itself is configured only in testpress_python (apps/festives/config.py);
+ * The campaign itself is configured only in testpress_python (app/domain/festives/config.py);
  * the answer is kept in memory for an hour so opening videos does not call the API each time.
  */
 object FestiveCampaignRepository {
