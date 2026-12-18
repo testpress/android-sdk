@@ -34,6 +34,8 @@ public class TestpressCourseApiClient extends TestpressApiClient {
      */
     public static final String COURSE_LIST_PATH =  "/api/v2.4/courses/";
 
+    public static final String APP_FESTIVE_CAMPAIGN_PATH = "/api/v3/festives/app/";
+
     public static final String CHAPTERS_PATH =  "/chapters/";
 
     public static final String CONTENTS_PATH =  "/api/v2.3/contents/";
