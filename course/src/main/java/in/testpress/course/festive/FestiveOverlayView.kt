@@ -38,14 +38,12 @@ class FestiveOverlayView @JvmOverloads constructor(
 
     private var webView: WebView? = null
     private var isStarted = false
-    private var isPageReady = false
-    private var bottomInsetPixels = 0
     private var playerParent: ViewGroup? = null
     private var playerIndex = 0
     private var playerLayoutParams: ViewGroup.LayoutParams? = null
     private var followedControls: PlayerControlView? = null
-    private val controlsVisibilityListener = PlayerControlView.VisibilityListener {
-        followedControls?.let { controls -> controls.post { setBottomInset(heightOfVisible(controls)) } }
+    private val controlsVisibilityListener = PlayerControlView.VisibilityListener { visibility ->
+        fadeForControls(isShowing = visibility == View.VISIBLE)
     }
     private var onOverlayUrlLoaded: ((String?) -> Unit)? = null
 
@@ -56,30 +54,19 @@ class FestiveOverlayView @JvmOverloads constructor(
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     }
 
-    fun show(lifecycleOwner: LifecycleOwner, player: FestivePlayer) {
+    /** Starts the overlay where it is laid out, such as over an embedded player's WebView. */
+    fun show(lifecycleOwner: LifecycleOwner) {
         if (isStarted) return
         isStarted = true
         lifecycleOwner.lifecycle.addObserver(this)
         val onLoaded: (String?) -> Unit = { overlayUrl ->
             onOverlayUrlLoaded = null
             if (overlayUrl != null && isOnInstituteSite(overlayUrl)) {
-                load(withPlayer(overlayUrl, player))
+                load(overlayUrl)
             }
         }
         onOverlayUrlLoaded = onLoaded
         FestiveCampaignRepository.loadVideoPlayerOverlayUrl(context, onLoaded)
-    }
-
-    /** Keeps the animation above the native player's controls while they are showing. */
-    fun followControlsOf(playerView: PlayerView) {
-        val controls = playerView.findViewById<PlayerControlView>(
-            com.google.android.exoplayer2.ui.R.id.exo_controller
-        ) ?: return
-        if (followedControls === controls) return
-        followedControls?.removeVisibilityListener(controlsVisibilityListener)
-        followedControls = controls
-        controls.addVisibilityListener(controlsVisibilityListener)
-        controls.post { setBottomInset(heightOfVisible(controls)) }
     }
 
     /** Moves the overlay over a fullscreen view that is drawn outside the player, such as an embedded player's fullscreen. */
@@ -114,6 +101,22 @@ class FestiveOverlayView @JvmOverloads constructor(
         }
     }
 
+    // The animation stays on the player's baseline and steps aside for the controls
+    // instead of moving above them, which on a portrait player would be mid-screen.
+    private fun fadeWhileControlsShowOn(playerView: PlayerView) {
+        val controls = playerView.findViewById<PlayerControlView>(
+            com.google.android.exoplayer2.ui.R.id.exo_controller
+        ) ?: return
+        followedControls = controls
+        alpha = if (controls.visibility == View.VISIBLE) 0f else 1f
+        controls.addVisibilityListener(controlsVisibilityListener)
+    }
+
+    private fun fadeForControls(isShowing: Boolean) {
+        animate().cancel()
+        animate().alpha(if (isShowing) 0f else 1f).setDuration(FADE_DURATION_MS)
+    }
+
     private fun isOnInstituteSite(url: String): Boolean {
         val baseUrl = TestpressSdk.getTestpressSession(context)?.instituteSettings?.baseUrl ?: return false
         val site = Uri.parse(baseUrl)
@@ -121,13 +124,6 @@ class FestiveOverlayView @JvmOverloads constructor(
         return page.scheme != null && page.host != null &&
             page.scheme.equals(site.scheme, ignoreCase = true) &&
             page.host.equals(site.host, ignoreCase = true)
-    }
-
-    private fun withPlayer(overlayUrl: String, player: FestivePlayer): String {
-        return Uri.parse(overlayUrl).buildUpon()
-            .appendQueryParameter("player", player.queryValue)
-            .build()
-            .toString()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -149,30 +145,11 @@ class FestiveOverlayView @JvmOverloads constructor(
         overlayWebView.loadUrl(url)
     }
 
-    private fun setBottomInset(pixels: Int) {
-        bottomInsetPixels = pixels
-        applyBottomInset()
-    }
-
-    private fun applyBottomInset() {
-        if (!isPageReady) return
-        val cssPixels = bottomInsetPixels / resources.displayMetrics.density
-        webView?.evaluateJavascript("window.tpFestives && window.tpFestives.setBottomInset($cssPixels)", null)
-    }
-
-    private fun heightOfVisible(controls: ViewGroup): Int {
-        if (controls.visibility != View.VISIBLE) return 0
-        return controls.getChildAt(0)?.height ?: 0
-    }
-
     private fun onPageReady() {
-        isPageReady = true
-        applyBottomInset()
         visibility = View.VISIBLE
     }
 
     private fun onPageFailed() {
-        isPageReady = false
         visibility = View.GONE
     }
 
@@ -182,6 +159,7 @@ class FestiveOverlayView @JvmOverloads constructor(
         onOverlayUrlLoaded = null
         followedControls?.removeVisibilityListener(controlsVisibilityListener)
         followedControls = null
+        animate().cancel()
         if (playerParent != null) {
             (parent as? ViewGroup)?.removeView(this)
             playerParent = null
@@ -191,7 +169,6 @@ class FestiveOverlayView @JvmOverloads constructor(
             it.destroy()
         }
         webView = null
-        isPageReady = false
     }
 
     private inner class OverlayWebViewClient : WebViewClient() {
@@ -219,8 +196,40 @@ class FestiveOverlayView @JvmOverloads constructor(
         }
 
         override fun onPageFinished(view: WebView?, url: String?) {
-            if (webView == null) return
-            if (hasFailed) onPageFailed() else onPageReady()
+            if (webView == null || view == null) return
+            if (hasFailed) {
+                onPageFailed()
+                return
+            }
+            // Show only when the artwork really rendered; if a stylesheet or script failed
+            // to load, the page would otherwise show bare greeting text over the video.
+            view.evaluateJavascript(ARTWORK_RENDERED_SCRIPT) { result ->
+                if (webView == null) return@evaluateJavascript
+                if (result == "true") onPageReady() else onPageFailed()
+            }
+        }
+    }
+
+    companion object {
+        private const val FADE_DURATION_MS = 200L
+        private const val ARTWORK_RENDERED_SCRIPT =
+            "(function () {" +
+                "var overlay = document.querySelector('[data-festive-video]');" +
+                "return !!(window.tpFestives && overlay && getComputedStyle(overlay).position === 'absolute');" +
+                "})()"
+
+        /** Lays the animation inside a native player, under its controls, fading out while they show. */
+        @JvmStatic
+        fun showInside(playerView: PlayerView, lifecycleOwner: LifecycleOwner) {
+            val overlayFrame = playerView.overlayFrameLayout ?: return
+            val isAlreadyShowing = (0 until overlayFrame.childCount).any {
+                overlayFrame.getChildAt(it) is FestiveOverlayView
+            }
+            if (isAlreadyShowing) return
+            val overlay = FestiveOverlayView(playerView.context)
+            overlayFrame.addView(overlay, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            overlay.fadeWhileControlsShowOn(playerView)
+            overlay.show(lifecycleOwner)
         }
     }
 }

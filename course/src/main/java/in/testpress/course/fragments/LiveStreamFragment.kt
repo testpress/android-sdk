@@ -9,7 +9,6 @@ import android.view.ViewGroup
 import `in`.testpress.course.R
 import `in`.testpress.course.domain.getGreenDaoContent
 import `in`.testpress.course.festive.FestiveOverlayView
-import `in`.testpress.course.festive.FestivePlayer
 import `in`.testpress.course.fragments.FermionLiveStreamFragment.Companion.ARG_STREAM_URL
 import `in`.testpress.course.fragments.FermionLiveStreamFragment.Companion.ARG_TITLE
 import `in`.testpress.course.util.ExoPlayerUtil
@@ -234,9 +233,7 @@ class LiveStreamFragment : BaseContentDetailFragment(), LiveStreamCallbackListen
     }
 
     private fun showFestiveOverlay() {
-        val festiveOverlay = exoPlayerView.findViewById<FestiveOverlayView>(R.id.festive_overlay)
-        festiveOverlay.followControlsOf(exoPlayerView.findViewById(R.id.exo_player_view))
-        festiveOverlay.show(viewLifecycleOwner, FestivePlayer.NATIVE)
+        FestiveOverlayView.showInside(exoPlayerView.findViewById(R.id.exo_player_view), viewLifecycleOwner)
     }
 
     private fun setupChatWebView() {

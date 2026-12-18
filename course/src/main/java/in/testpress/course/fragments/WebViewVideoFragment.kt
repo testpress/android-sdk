@@ -6,7 +6,6 @@ import `in`.testpress.course.api.TestpressCourseApiClient
 import `in`.testpress.course.domain.DomainContent
 import `in`.testpress.course.domain.DomainVideoContent
 import `in`.testpress.course.festive.FestiveOverlayView
-import `in`.testpress.course.festive.FestivePlayer
 import `in`.testpress.enums.Status
 import `in`.testpress.course.ui.ContentActivity
 import `in`.testpress.util.FullScreenChromeClient
@@ -51,7 +50,7 @@ open class WebViewVideoFragment : BaseVideoWidgetFragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         initWebView(view)
-        showFestiveOverlay(view)
+        festiveOverlay = view.findViewById(R.id.festive_overlay)
         contentId = requireArguments().getLong(ContentActivity.CONTENT_ID)
         viewModel.getContent(contentId).observe(viewLifecycleOwner, Observer {
             when (it?.status) {
@@ -69,10 +68,12 @@ open class WebViewVideoFragment : BaseVideoWidgetFragment() {
         super.onDestroyView()
     }
 
-    private fun showFestiveOverlay(view: View) {
-        festiveOverlay = view.findViewById<FestiveOverlayView>(R.id.festive_overlay).also {
-            it.show(viewLifecycleOwner, FestivePlayer.EMBEDDED)
-        }
+    // Started once the video page has loaded, so it doesn't compete with the video for
+    // bandwidth and isn't caught by DomainRestrictedVideoFragment clearing the WebView
+    // cache, which is shared by every WebView in the app, while the video page loads.
+    private fun showFestiveOverlay() {
+        val overlay = festiveOverlay ?: return
+        overlay.show(viewLifecycleOwner)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -158,6 +159,7 @@ open class WebViewVideoFragment : BaseVideoWidgetFragment() {
             webView.visibility = View.VISIBLE
             view?.findViewById<ProgressBar>(R.id.progress_bar)?.visibility = View.GONE
             viewModel.createContentAttempt(contentId)
+            showFestiveOverlay()
         }
 
         override fun shouldOverrideUrlLoading(activity: Activity?, url: String?): Boolean {
