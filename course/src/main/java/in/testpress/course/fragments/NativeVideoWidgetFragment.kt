@@ -2,6 +2,7 @@ package `in`.testpress.course.fragments
 
 import `in`.testpress.course.R
 import `in`.testpress.course.domain.DomainContent
+import `in`.testpress.course.festive.FestiveOverlayView
 import `in`.testpress.course.domain.getGreenDaoContent
 import `in`.testpress.course.domain.VideoSubtitleJobStatus
 import `in`.testpress.course.domain.jobStatusEnum
@@ -213,12 +214,17 @@ class NativeVideoWidgetFragment : BaseVideoWidgetFragment(),
         exoplayerFullscreenHelper.initializeOrientationListener()
     }
 
+    private fun showFestiveOverlay() {
+        FestiveOverlayView.showInside(exoPlayerMainFrame.findViewById(R.id.exo_player_view), viewLifecycleOwner)
+    }
+
     private fun createAttemptAndInitializeExoplayer(content: DomainContent) {
         val greenDaoContent = content.getGreenDaoContent(requireContext())
         val video = content.video
         exoPlayerUtil = ExoPlayerUtil(activity, exoPlayerMainFrame, video?.getPlaybackURL(), 0F)
         exoPlayerUtil?.setContent(greenDaoContent!!)
         exoplayerFullscreenHelper.setExoplayerUtil(exoPlayerUtil)
+        showFestiveOverlay()
         configureAiButton(content)
         configureTranscriptButton(content)
         registerPendingCallbacks()

@@ -5,6 +5,7 @@ import `in`.testpress.course.R
 import `in`.testpress.course.api.TestpressCourseApiClient
 import `in`.testpress.course.domain.DomainContent
 import `in`.testpress.course.domain.DomainVideoContent
+import `in`.testpress.course.festive.FestiveOverlayView
 import `in`.testpress.enums.Status
 import `in`.testpress.course.ui.ContentActivity
 import `in`.testpress.util.FullScreenChromeClient
@@ -18,6 +19,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.widget.ProgressBar
 import androidx.lifecycle.Observer
@@ -28,10 +30,11 @@ open class WebViewVideoFragment : BaseVideoWidgetFragment() {
     protected lateinit var fullScreenChromeClient: FullScreenChromeClient
     protected var video: DomainVideoContent? = null
     private var contentId: Long = -1
+    private var festiveOverlay: FestiveOverlayView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        fullScreenChromeClient = FullScreenChromeClient(activity)
+        fullScreenChromeClient = FestiveAwareFullScreenChromeClient()
         fullScreenChromeClient.disableLongPress = true
         fullScreenChromeClient.enableVideoLandscapeMode = true
     }
@@ -47,6 +50,7 @@ open class WebViewVideoFragment : BaseVideoWidgetFragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         initWebView(view)
+        festiveOverlay = view.findViewById(R.id.festive_overlay)
         contentId = requireArguments().getLong(ContentActivity.CONTENT_ID)
         viewModel.getContent(contentId).observe(viewLifecycleOwner, Observer {
             when (it?.status) {
@@ -57,6 +61,19 @@ open class WebViewVideoFragment : BaseVideoWidgetFragment() {
                 else -> {}
             }
         })
+    }
+
+    override fun onDestroyView() {
+        festiveOverlay = null
+        super.onDestroyView()
+    }
+
+    // Started once the video page has loaded, so it doesn't compete with the video for
+    // bandwidth and isn't caught by DomainRestrictedVideoFragment clearing the WebView
+    // cache, which is shared by every WebView in the app, while the video page loads.
+    private fun showFestiveOverlay() {
+        val overlay = festiveOverlay ?: return
+        overlay.show(viewLifecycleOwner)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -119,12 +136,30 @@ open class WebViewVideoFragment : BaseVideoWidgetFragment() {
         webView.onPause()
     }
 
+    // Embedded players go fullscreen in a view added to the window, outside this layout,
+    // so the festive overlay follows them there and comes back when they exit.
+    private inner class FestiveAwareFullScreenChromeClient : FullScreenChromeClient(activity) {
+        override fun onShowCustomView(view: View?, callback: WebChromeClient.CustomViewCallback?) {
+            super.onShowCustomView(view, callback)
+            val decorView = activity?.window?.decorView as? ViewGroup
+            if (isFullScreen() && decorView != null) {
+                festiveOverlay?.moveOnTopOf(decorView)
+            }
+        }
+
+        override fun onHideCustomView() {
+            super.onHideCustomView()
+            festiveOverlay?.returnToPlayer()
+        }
+    }
+
     inner class HtmlViewUtils(webView: WebView) : WebViewUtils(webView) {
         override fun onLoadFinished() {
             super.onLoadFinished()
             webView.visibility = View.VISIBLE
             view?.findViewById<ProgressBar>(R.id.progress_bar)?.visibility = View.GONE
             viewModel.createContentAttempt(contentId)
+            showFestiveOverlay()
         }
 
         override fun shouldOverrideUrlLoading(activity: Activity?, url: String?): Boolean {

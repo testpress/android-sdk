@@ -34,4 +34,13 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
+
+    <in.testpress.course.festive.FestiveOverlayView
+        android:id="@+id/festive_overlay"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:layout_constraintBottom_toBottomOf="@id/web_view"
+        app:layout_constraintEnd_toEndOf="@id/web_view"
+        app:layout_constraintStart_toStartOf="@id/web_view"
+        app:layout_constraintTop_toTopOf="@id/web_view" />
 </androidx.constraintlayout.widget.ConstraintLayout>
