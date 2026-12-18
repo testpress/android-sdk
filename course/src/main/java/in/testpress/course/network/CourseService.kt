@@ -64,6 +64,9 @@ interface CourseService {
         @Body arguments: HashMap<String, Any>
     ): RetrofitCall<NetworkDRMLicenseAPIResult>
 
+    @GET(TestpressCourseApiClient.APP_FESTIVE_CAMPAIGN_PATH)
+    fun getAppFestiveCampaign(): RetrofitCall<NetworkAppFestiveCampaign>
+
     @GET(V5_PRODUCTS_LIST_PATH + PRODUCTS_CATEGORIES_PATH)
     fun getProductsCategories(
         @QueryMap arguments: HashMap<String, Any>
@@ -200,6 +203,10 @@ class CourseNetwork(context: Context) : TestpressApiClient(context, TestpressSdk
             download = if (isDownload) true else null,
             arguments = hashMapOf("download" to isDownload)
         )
+    }
+
+    fun getAppFestiveCampaign(): RetrofitCall<NetworkAppFestiveCampaign> {
+        return getCourseService().getAppFestiveCampaign()
     }
 
     fun getProductsCategories(arguments: HashMap<String, Any>): RetrofitCall<ApiResponse<List<ProductCategoryEntity>>> {
