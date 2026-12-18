@@ -20,6 +20,7 @@ object FestiveCampaignRepository {
     private var cachedOverlayUrl: String? = null
     private var cachedAt: Long? = null
     private val pendingCallbacks = mutableListOf<(String?) -> Unit>()
+    private var isFetching = false
 
     /** Callbacks run on the main thread, where Retrofit delivers responses; call [cancel] when the caller goes away. */
     fun loadVideoPlayerOverlayUrl(context: Context, onLoaded: (String?) -> Unit) {
@@ -32,7 +33,7 @@ object FestiveCampaignRepository {
             return
         }
         pendingCallbacks.add(onLoaded)
-        if (pendingCallbacks.size == 1) {
+        if (!isFetching) {
             fetch(context.applicationContext)
         }
     }
@@ -42,6 +43,7 @@ object FestiveCampaignRepository {
     }
 
     private fun fetch(context: Context) {
+        isFetching = true
         CourseNetwork(context).getAppFestiveCampaign()
             .enqueue(object : TestpressCallback<NetworkAppFestiveCampaign>() {
                 override fun onSuccess(result: NetworkAppFestiveCampaign) {
@@ -57,6 +59,7 @@ object FestiveCampaignRepository {
     }
 
     private fun deliver(overlayUrl: String?) {
+        isFetching = false
         val callbacks = pendingCallbacks.toList()
         pendingCallbacks.clear()
         callbacks.forEach { it(overlayUrl) }
