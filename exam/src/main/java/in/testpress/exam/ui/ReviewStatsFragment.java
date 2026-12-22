@@ -272,10 +272,8 @@ public class ReviewStatsFragment extends BaseFragment {
     @SuppressLint("SetTextI18n")
     private void displayTestReport() {
         timeTaken.setText(attempt.getTimeTaken());
-        correct.setText(attempt.getCorrectCount().toString());
-        incorrect.setText(attempt.getIncorrectCount().toString());
+        displayScoreMetrics();
         totalQuestions.setText(attempt.getTotalQuestions().toString());
-        accuracy.setText(attempt.getAccuracy().toString());
         showOrHideAttemptDate();
         showOrHideRankLayout();
         showOrHidePercentageLayout();
@@ -322,10 +320,26 @@ public class ReviewStatsFragment extends BaseFragment {
         }
     }
 
+    private boolean shouldShowScore() {
+        return (exam == null || Boolean.TRUE.equals(exam.getShowScore())) && attempt.hasScore();
+    }
+
+    private void displayScoreMetrics() {
+        if (shouldShowScore()) {
+            correct.setText(String.valueOf(attempt.getCorrectCount()));
+            incorrect.setText(String.valueOf(attempt.getIncorrectCount()));
+            accuracy.setText(String.valueOf(attempt.getAccuracy()));
+        } else {
+            correct.setText(R.string.testpress_na);
+            incorrect.setText(R.string.testpress_na);
+            accuracy.setText(R.string.testpress_na);
+        }
+    }
+
     private void showOrHideScoreLayout() {
         //The score layout should be shown even if the exam is null because the random question
         //generation feature does not require an exam but still has a score.
-        if ((exam == null || exam.getShowScore()) && attempt.hasScore()) {
+        if (shouldShowScore()) {
             score.setText(attempt.getScore());
         } else {
             scoreLayout.setVisibility(View.GONE);
