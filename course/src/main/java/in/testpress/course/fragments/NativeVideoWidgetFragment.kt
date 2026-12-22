@@ -215,7 +215,8 @@ class NativeVideoWidgetFragment : BaseVideoWidgetFragment(),
     }
 
     private fun showFestiveOverlay() {
-        FestiveOverlayView.showInside(exoPlayerMainFrame.findViewById(R.id.exo_player_view), viewLifecycleOwner)
+        val playerView = exoPlayerUtil?.getPlayerView() ?: return
+        FestiveOverlayView.showInside(playerView, viewLifecycleOwner)
     }
 
     private fun createAttemptAndInitializeExoplayer(content: DomainContent) {

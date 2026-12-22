@@ -25,6 +25,7 @@ import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
 import androidx.annotation.DrawableRes;
+import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
 import androidx.annotation.VisibleForTesting;
 import androidx.appcompat.app.AppCompatActivity;
@@ -117,6 +118,11 @@ public class ExoPlayerUtil implements VideoTimeRangeListener, DrmSessionManagerP
     private FrameLayout exoPlayerMainFrame;
     private View exoPlayerLayout;
     private DoubleTapPlayerView playerView;
+
+    @Nullable
+    public DoubleTapPlayerView getPlayerView() {
+        return playerView;
+    }
     private LottieAnimationView progressBar;
     private TextView errorMessageTextView;
     @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
