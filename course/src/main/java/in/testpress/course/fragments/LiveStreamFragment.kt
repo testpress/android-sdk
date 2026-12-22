@@ -233,7 +233,8 @@ class LiveStreamFragment : BaseContentDetailFragment(), LiveStreamCallbackListen
     }
 
     private fun showFestiveOverlay() {
-        FestiveOverlayView.showInside(exoPlayerView.findViewById(R.id.exo_player_view), viewLifecycleOwner)
+        val playerView = exoPlayerUtil?.getPlayerView() ?: return
+        FestiveOverlayView.showInside(playerView, viewLifecycleOwner)
     }
 
     private fun setupChatWebView() {
