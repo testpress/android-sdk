@@ -90,6 +90,8 @@ public class ReviewStatsFragment extends BaseFragment {
     private LinearLayout percentileLayout;
     private LinearLayout percentageLayout;
     private LinearLayout rankLayout;
+    private LinearLayout correctIncorrectRow;
+    private LinearLayout accuracyLayout;
     private LinearLayout reviewStatLayout;
     private ProgressBar progressBar;
     private View emptyView;
@@ -197,6 +199,8 @@ public class ReviewStatsFragment extends BaseFragment {
         percentageLayout = (LinearLayout) view.findViewById(R.id.percentage_layout);
         percentileLayout = (LinearLayout) view.findViewById(R.id.percentile_layout);
         rankLayout = (LinearLayout) view.findViewById(R.id.rank_layout);
+        correctIncorrectRow = (LinearLayout) view.findViewById(R.id.correct_incorrect_row);
+        accuracyLayout = (LinearLayout) view.findViewById(R.id.accuracy_layout);
         reviewStatLayout = (LinearLayout) view.findViewById(R.id.review_statistics_layout);
         reviewStatLayout.setVisibility(View.GONE);
         analyticsButton = (TextView) view.findViewById(R.id.analytics);
@@ -272,10 +276,8 @@ public class ReviewStatsFragment extends BaseFragment {
     @SuppressLint("SetTextI18n")
     private void displayTestReport() {
         timeTaken.setText(attempt.getTimeTaken());
-        correct.setText(attempt.getCorrectCount().toString());
-        incorrect.setText(attempt.getIncorrectCount().toString());
+        displayScoreMetrics();
         totalQuestions.setText(attempt.getTotalQuestions().toString());
-        accuracy.setText(attempt.getAccuracy().toString());
         showOrHideAttemptDate();
         showOrHideRankLayout();
         showOrHidePercentageLayout();
@@ -315,17 +317,32 @@ public class ReviewStatsFragment extends BaseFragment {
     }
 
     private void showOrHidePercentageLayout() {
-        if (attempt.hasPercentage()) {
+        if (shouldShowScore() && attempt.hasPercentage()) {
             percentage.setText(attempt.getPercentage());
         } else {
             percentageLayout.setVisibility(View.GONE);
         }
     }
 
+    private boolean shouldShowScore() {
+        return (exam == null || Boolean.TRUE.equals(exam.getShowScore())) && attempt.hasScore();
+    }
+
+    private void displayScoreMetrics() {
+        if (shouldShowScore()) {
+            correct.setText(String.valueOf(attempt.getCorrectCount()));
+            incorrect.setText(String.valueOf(attempt.getIncorrectCount()));
+            accuracy.setText(String.valueOf(attempt.getAccuracy()));
+        } else {
+            correctIncorrectRow.setVisibility(View.GONE);
+            accuracyLayout.setVisibility(View.GONE);
+        }
+    }
+
     private void showOrHideScoreLayout() {
         //The score layout should be shown even if the exam is null because the random question
         //generation feature does not require an exam but still has a score.
-        if ((exam == null || exam.getShowScore()) && attempt.hasScore()) {
+        if (shouldShowScore()) {
             score.setText(attempt.getScore());
         } else {
             scoreLayout.setVisibility(View.GONE);

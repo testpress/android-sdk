@@ -649,7 +649,7 @@ public class Attempt implements android.os.Parcelable {
     }
 
     public boolean hasPercentage() {
-        return this.getPercentage() != null || !this.getPercentage().equals("NA");
+        return this.getPercentage() != null && !this.getPercentage().equals("NA");
     }
 
     public boolean hasScore() {

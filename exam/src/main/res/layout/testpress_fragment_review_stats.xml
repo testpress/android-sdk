@@ -409,6 +409,7 @@
                 </LinearLayout>
 
                 <LinearLayout
+                    android:id="@+id/correct_incorrect_row"
                     android:gravity="center"
                     android:orientation="horizontal"
                     android:layout_width="match_parent"
@@ -533,6 +534,7 @@
 
 
                     <LinearLayout
+                        android:id="@+id/accuracy_layout"
                         android:gravity="center"
                         android:orientation="horizontal"
                         android:layout_weight="1"
