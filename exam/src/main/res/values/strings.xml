@@ -277,5 +277,4 @@
     <string name="testpress_mindset_insights">Mindset Insights</string>
     <string name="testpress_invalid_answer">Invalid Answer</string>
     <string name="testpress_invalid_numerical_input">Invalid value. Only numbers, decimals or fractions are accepted</string>
-    <string name="testpress_na">NA</string>
 </resources>

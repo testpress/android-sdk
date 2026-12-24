@@ -90,6 +90,8 @@ public class ReviewStatsFragment extends BaseFragment {
     private LinearLayout percentileLayout;
     private LinearLayout percentageLayout;
     private LinearLayout rankLayout;
+    private LinearLayout correctIncorrectRow;
+    private LinearLayout accuracyLayout;
     private LinearLayout reviewStatLayout;
     private ProgressBar progressBar;
     private View emptyView;
@@ -197,6 +199,8 @@ public class ReviewStatsFragment extends BaseFragment {
         percentageLayout = (LinearLayout) view.findViewById(R.id.percentage_layout);
         percentileLayout = (LinearLayout) view.findViewById(R.id.percentile_layout);
         rankLayout = (LinearLayout) view.findViewById(R.id.rank_layout);
+        correctIncorrectRow = (LinearLayout) view.findViewById(R.id.correct_incorrect_row);
+        accuracyLayout = (LinearLayout) view.findViewById(R.id.accuracy_layout);
         reviewStatLayout = (LinearLayout) view.findViewById(R.id.review_statistics_layout);
         reviewStatLayout.setVisibility(View.GONE);
         analyticsButton = (TextView) view.findViewById(R.id.analytics);
@@ -313,7 +317,7 @@ public class ReviewStatsFragment extends BaseFragment {
     }
 
     private void showOrHidePercentageLayout() {
-        if (attempt.hasPercentage()) {
+        if (shouldShowScore() && attempt.hasPercentage()) {
             percentage.setText(attempt.getPercentage());
         } else {
             percentageLayout.setVisibility(View.GONE);
@@ -330,9 +334,8 @@ public class ReviewStatsFragment extends BaseFragment {
             incorrect.setText(String.valueOf(attempt.getIncorrectCount()));
             accuracy.setText(String.valueOf(attempt.getAccuracy()));
         } else {
-            correct.setText(R.string.testpress_na);
-            incorrect.setText(R.string.testpress_na);
-            accuracy.setText(R.string.testpress_na);
+            correctIncorrectRow.setVisibility(View.GONE);
+            accuracyLayout.setVisibility(View.GONE);
         }
     }
 
