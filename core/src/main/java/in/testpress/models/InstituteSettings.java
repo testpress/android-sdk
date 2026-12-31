@@ -529,7 +529,8 @@ public class InstituteSettings {
                domain.contains("chedgemakers") ||
                domain.contains("benzil") ||
                domain.contains("ssgrbcc") ||
-               domain.contains("pyramidiasacademy");
+               domain.contains("pyramidiasacademy") ||
+               domain.contains("dentalpulseacademy");
     }
 
     /** @deprecated Use {@link #isFloatingWindowAllowedInstitute()} instead */
